@@ -1,7 +1,7 @@
 // Bienvenida de quince segundos; también puede omitirse con el botón.
 const intro=document.getElementById('intro'), main=document.getElementById('main');let entered=false;
 function enter(){if(entered)return;entered=true;intro.classList.add('hide');main.classList.add('ready');stopCurrentFireworks();stopCurrentFireworks=initFireworks('fireworks');setTimeout(()=>intro.remove(),1100)}
-const introTimer=setTimeout(enter,15000);
+const introTimer=setTimeout(enter,10000);
 const skipIntroButton=document.getElementById('skipIntro');
 if(skipIntroButton){
   skipIntroButton.addEventListener('click',()=>{
