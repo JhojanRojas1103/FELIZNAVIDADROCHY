@@ -1,6 +1,6 @@
 // Bienvenida de quince segundos; también puede omitirse con el botón.
 const intro=document.getElementById('intro'), main=document.getElementById('main');let entered=false;
-function enter(){if(entered)return;entered=true;intro.classList.add('hide');main.classList.add('ready');setTimeout(()=>intro.remove(),1100)}
+function enter(){if(entered)return;entered=true;intro.classList.add('hide');main.classList.add('ready');stopCurrentFireworks();stopCurrentFireworks=initFireworks('fireworks');setTimeout(()=>intro.remove(),1100)}
 const introTimer=setTimeout(enter,15000);
 const skipIntroButton=document.getElementById('skipIntro');
 if(skipIntroButton){
@@ -10,9 +10,9 @@ if(skipIntroButton){
   });
 }
 // Estrellas de la pantalla inicial.
-const stars=document.getElementById('introStars');for(let i=0;i<48;i++){const s=document.createElement('i');s.style.left=Math.random()*100+'%';s.style.top=Math.random()*100+'%';s.style.animationDelay=Math.random()*2+'s';s.style.opacity=.25+Math.random()*.7;stars.appendChild(s)}
+const stars=document.getElementById('introStars');for(let i=0;i<(window.innerWidth <= 760 ? 24 : 48);i++){const s=document.createElement('i');s.style.left=Math.random()*100+'%';s.style.top=Math.random()*100+'%';s.style.animationDelay=Math.random()*2+'s';s.style.opacity=.25+Math.random()*.7;stars.appendChild(s)}
 // Nieve ligera y adaptable.
-const snow=document.getElementById('snow');for(let i=0;i<78;i++){const f=document.createElement('span');f.className='flake';f.textContent=Math.random()>.55?'✦':'•';f.style.left=Math.random()*100+'%';f.style.fontSize=(7+Math.random()*11)+'px';f.style.animationDuration=(9+Math.random()*15)+'s';f.style.animationDelay=(-Math.random()*20)+'s';f.style.opacity=.25+Math.random()*.65;snow.appendChild(f)}
+const snow=document.getElementById('snow');for(let i=0;i<(window.innerWidth <= 760 ? 30 : 55);i++){const f=document.createElement('span');f.className='flake';f.textContent=Math.random()>.55?'✦':'•';f.style.left=Math.random()*100+'%';f.style.fontSize=(7+Math.random()*11)+'px';f.style.animationDuration=(9+Math.random()*15)+'s';f.style.animationDelay=(-Math.random()*20)+'s';f.style.opacity=.25+Math.random()*.65;snow.appendChild(f)}
 
 // Lluvia navideña discreta en la bienvenida y alrededor del regalo.
 function createEmojiRain(containerId, emojis, amount){
@@ -34,187 +34,144 @@ function createEmojiRain(containerId, emojis, amount){
     container.appendChild(item);
   }
 }
-createEmojiRain('introEmojiRain',['🎅','🎄','☃️','❄️','❄️'],21);
-createEmojiRain('giftEmojiRain',['🎅','🎄','❄️','☃️','🎁'],20);
+createEmojiRain('introEmojiRain',['🎅','🎄','☃️','❄️','❄️'],window.innerWidth <= 760 ? 9 : 16);
+createEmojiRain('giftEmojiRain',['🎅','🎄','❄️','☃️','🎁'],window.innerWidth <= 760 ? 9 : 16);
 // La segunda lluvia queda activa desde el inicio y cubre todo el viewport.
 // Así los emojis ya están cayendo antes de llegar a la sección del regalo.
 const giftRain=document.getElementById('giftEmojiRain');
 if(giftRain) giftRain.classList.add('active');
 
 
-// Fuegos artificiales multicolor: cohetes, estelas y explosiones en varios tonos.
+// Fuegos artificiales optimizados: solo se ejecuta el motor de la pantalla visible.
+let stopCurrentFireworks = () => {};
 
-// Fuegos artificiales multicolor en el protector y en la página principal.
 function initFireworks(canvasId) {
   const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
+  if (!canvas) return () => {};
 
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  const ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) return () => {};
 
-  const reduceMotion = window.matchMedia(
-    '(prefers-reduced-motion: reduce)'
-  ).matches;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) return () => {};
 
-  if (reduceMotion) return;
-
-  let w = 0;
-  let h = 0;
-  let particles = [];
-  let rockets = [];
+  let w = 0, h = 0;
+  let particles = [], rockets = [];
   let lastLaunch = 0;
-  let launchGap = 1100;
-
-  const colors = [
-    '#ff4057', '#ffb52e', '#fff36b',
-    '#42e8c5', '#42b7ff', '#b78aff',
-    '#ff72d2', '#ffffff', '#8cff69'
-  ];
+  let launchGap = 1900;
+  let rafId = 0;
+  let stopped = false;
+  const isMobile = window.innerWidth <= 760;
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+  const maxParticles = isMobile ? 180 : 320;
+  const colors = ['#ff4057','#ffb52e','#fff36b','#42e8c5','#42b7ff','#b78aff','#ff72d2','#ffffff','#8cff69'];
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    // El canvas del protector ocupa toda la pantalla.
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-
+    w = canvas.clientWidth || window.innerWidth;
+    h = canvas.clientHeight || window.innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  window.addEventListener('resize', resize);
-  resize();
-
   function burst(x, y, color) {
-    const count = 75 + Math.floor(Math.random() * 50);
-
-    for (let i = 0; i < count; i++) {
+    const count = isMobile ? 38 : 58;
+    for (let i = 0; i < count && particles.length < maxParticles; i++) {
       const angle = Math.PI * 2 * i / count + Math.random() * .12;
-      const speed = 1.1 + Math.random() * 3.7;
-
+      const speed = .9 + Math.random() * (isMobile ? 2.4 : 3.1);
       particles.push({
-        x, y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 55 + Math.random() * 35,
-        max: 90,
-        color,
-        size: .8 + Math.random() * 2.1,
-        twinkle: Math.random() > .55
-      });
-    }
-
-    for (let i = 0; i < 10; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const s = 1 + Math.random() * 2.2;
-
-      particles.push({
-        x, y,
-        vx: Math.cos(a) * s,
-        vy: Math.sin(a) * s,
-        life: 35,
-        max: 35,
-        color: '#fff7d6',
-        size: 1.5 + Math.random() * 1.5,
-        twinkle: true
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: 42 + Math.random() * 25, max: 67, color,
+        size: .8 + Math.random() * 1.5,
+        twinkle: Math.random() > .65
       });
     }
   }
 
   function launch() {
-    const x = w * (.1 + Math.random() * .8);
-    const targetY = h * (.12 + Math.random() * .42);
-    const color = colors[Math.floor(Math.random() * colors.length)];
-
     rockets.push({
-      x,
-      y: h + 8,
-      vx: (Math.random() - .5) * 1.8,
-      vy: -(5.2 + Math.random() * 2.3),
-      targetY,
-      color,
+      x: w * (.1 + Math.random() * .8), y: h + 8,
+      vx: (Math.random() - .5) * 1.3,
+      vy: -(4.8 + Math.random() * 1.8),
+      targetY: h * (.14 + Math.random() * .35),
+      color: colors[Math.floor(Math.random() * colors.length)],
       trail: []
     });
   }
 
   function frame(t) {
+    if (stopped || document.hidden) return;
     ctx.clearRect(0, 0, w, h);
 
-    if (t - lastLaunch > launchGap) {
+    if (t - lastLaunch > launchGap && rockets.length < 2) {
       launch();
       lastLaunch = t;
-      launchGap = 1000 + Math.random() * 1600;
+      launchGap = (isMobile ? 2400 : 1700) + Math.random() * 1400;
     }
-
-    rockets = rockets.filter(r => r.y > r.targetY);
 
     for (const r of rockets) {
       r.trail.push({ x: r.x, y: r.y });
-
-      if (r.trail.length > 8) r.trail.shift();
-
+      if (r.trail.length > 6) r.trail.shift();
       r.x += r.vx;
       r.y += r.vy;
       r.vy += .035;
-
-      r.trail.forEach((p, i) => {
-        ctx.globalAlpha = (i / r.trail.length) * .65;
-        ctx.fillStyle = r.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      ctx.globalAlpha = 1;
-
+      ctx.globalAlpha = .55;
+      ctx.fillStyle = r.color;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
       if (r.y <= r.targetY) {
         burst(r.x, r.y, r.color);
         r.y = -100;
       }
     }
-
     rockets = rockets.filter(r => r.y !== -100);
-    particles = particles.filter(p => p.life > 0);
 
     for (const p of particles) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vx *= .986;
-      p.vy = p.vy * .986 + .026;
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= .986; p.vy = p.vy * .986 + .026;
       p.life--;
-
-      ctx.globalAlpha =
-        Math.max(0, p.life / p.max) *
-        (p.twinkle && p.life % 8 < 4 ? .45 : .9);
-
+      ctx.globalAlpha = Math.max(0, p.life / p.max) * (p.twinkle && p.life % 8 < 4 ? .5 : .85);
       ctx.fillStyle = p.color;
-      ctx.shadowBlur = p.twinkle ? 9 : 4;
-      ctx.shadowColor = p.color;
-
+      // Se elimina shadowBlur por partícula: es uno de los cálculos más costosos en móviles.
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
     }
-
-    ctx.shadowBlur = 0;
+    particles = particles.filter(p => p.life > 0);
     ctx.globalAlpha = 1;
-
-    requestAnimationFrame(frame);
+    rafId = requestAnimationFrame(frame);
   }
 
-  // Explosiones iniciales para que el efecto se note enseguida.
-  setTimeout(() => burst(w * .25, h * .25, colors[1]), 350);
-  setTimeout(() => burst(w * .76, h * .32, colors[4]), 900);
+  function onVisibilityChange() {
+    if (document.hidden) {
+      cancelAnimationFrame(rafId);
+    } else if (!stopped) {
+      rafId = requestAnimationFrame(frame);
+    }
+  }
 
-  requestAnimationFrame(frame);
+  resize();
+  window.addEventListener('resize', resize, { passive: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  setTimeout(() => { if (!stopped) burst(w * .28, h * .27, colors[1]); }, 350);
+  setTimeout(() => { if (!stopped) burst(w * .72, h * .32, colors[4]); }, 900);
+  rafId = requestAnimationFrame(frame);
+
+  return function stop() {
+    stopped = true;
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    ctx.clearRect(0, 0, w, h);
+    particles = [];
+    rockets = [];
+  };
 }
 
-// Activar los fuegos artificiales en ambas pantallas.
-initFireworks('fireworksIntro');
-initFireworks('fireworks');
-
+// La bienvenida inicia con sus fuegos artificiales. Al entrar, se detienen
+// completamente y se activa el motor de la página principal.
+stopCurrentFireworks = initFireworks('fireworksIntro');
 
 // Regalo y carta.
 const giftButton=document.getElementById('giftButton'),letter=document.getElementById('letter'),giftHint=document.getElementById('giftHint');giftButton.addEventListener('click',()=>{const open=giftButton.classList.toggle('opened');letter.classList.toggle('show',open);giftButton.setAttribute('aria-expanded',String(open));giftHint.textContent=open?'Tu sorpresa está aquí ❤️':'Toca el regalo para abrirlo ✨';if(open)setTimeout(()=>letter.scrollIntoView({behavior:'smooth',block:'center'}),350)});
@@ -298,10 +255,10 @@ function createSparkles(containerId, amount) {
 }
 
 // Protector de pantalla
-createSparkles('introSparkles', 65);
+createSparkles('introSparkles', window.innerWidth <= 760 ? 28 : 50);
 
 // Página principal: Un detalle para ti
-createSparkles('pageSparkles', 85);
+createSparkles('pageSparkles', window.innerWidth <= 760 ? 35 : 65);
 
 
 
