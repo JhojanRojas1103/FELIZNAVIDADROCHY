@@ -175,29 +175,74 @@ stopCurrentFireworks = initFireworks('fireworksIntro');
 
 // Regalo y carta.
 const giftButton=document.getElementById('giftButton'),letter=document.getElementById('letter'),giftHint=document.getElementById('giftHint');giftButton.addEventListener('click',()=>{const open=giftButton.classList.toggle('opened');letter.classList.toggle('show',open);giftButton.setAttribute('aria-expanded',String(open));giftHint.textContent=open?'Tu sorpresa está aquí ❤️':'Toca el regalo para abrirlo ✨';if(open)setTimeout(()=>letter.scrollIntoView({behavior:'smooth',block:'center'}),350)});
-// Música de fondo: agrega musica-navidad.mp3 junto a index.html.
-const backgroundMusic=document.getElementById('backgroundMusic');
-const soundButton=document.getElementById('soundButton');
-soundButton.addEventListener('click',async()=>{
-  try{
-    if(backgroundMusic.paused){
-      await backgroundMusic.play();
-      soundButton.textContent='♫';
-      soundButton.dataset.playing='true';
-      soundButton.setAttribute('aria-label','Pausar música navideña');
-      soundButton.title='Pausar música navideña';
-    }else{
-      backgroundMusic.pause();
-      soundButton.textContent='♪';
-      soundButton.dataset.playing='false';
-      soundButton.setAttribute('aria-label','Reproducir música navideña');
-      soundButton.title='Reproducir música navideña';
-    }
-  }catch(error){
-    soundButton.setAttribute('aria-label','No se pudo reproducir. Revisa musica-navidad.mp3');
-    soundButton.title='Revisa que musica-navidad.mp3 esté en la misma carpeta';
-    console.warn('No se pudo cargar musica-navidad.mp3:',error);
+
+// =========================================
+// MÚSICA DE FONDO NAVIDEÑA
+// =========================================
+
+const backgroundMusic = document.getElementById('backgroundMusic');
+const soundButton = document.getElementById('soundButton');
+
+let musicStarted = false;
+
+async function startMusic() {
+  if (musicStarted || !backgroundMusic) return;
+
+  try {
+    backgroundMusic.volume = 0.65;
+    await backgroundMusic.play();
+
+    musicStarted = true;
+
+    soundButton.textContent = '♫';
+    soundButton.dataset.playing = 'true';
+    soundButton.setAttribute('aria-label', 'Pausar música navideña');
+    soundButton.title = 'Pausar música navideña';
+
+  } catch (error) {
+    console.log('El navegador espera una interacción para reproducir música.');
   }
+}
+
+// Intentar reproducción automática al cargar.
+startMusic();
+
+// Si el navegador bloquea el autoplay,
+// iniciar con el primer toque o clic en cualquier parte.
+document.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('#soundButton')) return;
+  startMusic();
+}, { once: true });
+
+document.addEventListener('keydown', startMusic, { once: true });
+
+// Botón para pausar o reanudar manualmente.
+soundButton.addEventListener('click', async () => {
+
+  if (backgroundMusic.paused) {
+    try {
+      await backgroundMusic.play();
+      musicStarted = true;
+    } catch (error) {
+      console.log('No se pudo reproducir la música:', error);
+    }
+
+  } else {
+    backgroundMusic.pause();
+  }
+});
+
+// Sincronizar el icono.
+backgroundMusic.addEventListener('play', () => {
+  soundButton.textContent = '♫';
+  soundButton.dataset.playing = 'true';
+  soundButton.setAttribute('aria-label', 'Pausar música navideña');
+});
+
+backgroundMusic.addEventListener('pause', () => {
+  soundButton.textContent = '♪';
+  soundButton.dataset.playing = 'false';
+  soundButton.setAttribute('aria-label', 'Reproducir música navideña');
 });
 
 // =========================================
